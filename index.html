@@ -1,0 +1,60 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Карточки</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:#e8eef7;--card:#fff;--ink:#17233c;--mute:#5b6780;--blue:#2451d6;--red:#c23b4a;--green:#1d7a50}
+@media(prefers-color-scheme:dark){:root{--bg:#121a2b;--card:#1d2942;--ink:#eef2fb;--mute:#a3aec6;--blue:#6f92ff;--red:#ff8591;--green:#62d39b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:auto}
+h1{font-size:28px;margin:0 0 4px}p{color:var(--mute);margin:0 0 12px}
+#card{width:100%;min-height:240px;background:var(--card) linear-gradient(var(--red),var(--red)) 0 44px/100% 2px no-repeat;border:0;border-radius:12px;font-size:28px;padding:56px 16px 24px;white-space:pre-line;overflow-wrap:anywhere}
+button,input,.file{font:inherit;color:var(--ink);border-radius:10px}
+button,.file{background:var(--card);border:1px solid var(--mute);padding:12px;cursor:pointer}
+input{width:100%;padding:12px;margin-bottom:8px;border:1px solid var(--mute);background:var(--card)}
+.row{display:flex;gap:8px;margin:12px 0}.row>*{flex:1;text-align:center}
+.main{background:var(--blue);border-color:var(--blue);color:var(--bg);width:100%}
+details{margin-top:20px}li{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}ul{padding:0}
+</style></head><body>
+<h1>Карточки</h1><p id="count"></p>
+<button id="card"></button>
+<div class="row" id="answers" hidden><button id="no" style="color:var(--red)">Не помню</button><button id="yes" style="color:var(--green)">Помню</button></div>
+<h2>Новая карточка</h2>
+<input id="front" placeholder="Слово или вопрос"><input id="back" placeholder="Перевод или ответ">
+<button class="main" id="add">Добавить карточку</button>
+<details><summary>Все карточки и копия</summary><ul id="list"></ul>
+<div class="row"><button id="save">Сохранить копию</button><label class="file">Загрузить копию<input type="file" id="load" accept=".json" hidden></label></div></details>
+<script>
+const $=id=>document.getElementById(id),DAY=864e5,STEPS=[1,3,7,16,35,90];
+let cards=[],current,shown=false;
+try{cards=JSON.parse(localStorage.getItem('cards'))||[]}catch(e){}
+function store(){try{localStorage.setItem('cards',JSON.stringify(cards))}catch(e){alert('Не получилось сохранить')}}
+function next(){
+  const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
+  current=due[0];shown=false;$('answers').hidden=true;
+  $('count').textContent=`На сегодня: ${due.length}. Всего: ${cards.length}`;
+  $('card').textContent=current?current.front:cards.length?'На сегодня всё':'Добавь первую карточку ниже';
+}
+function list(){
+  $('list').replaceChildren(...cards.map((c,i)=>{
+    const li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
+    s.textContent=c.front+': '+c.back;b.textContent='Удалить';
+    b.onclick=()=>{if(confirm('Удалить карточку?')){cards.splice(i,1);update()}};
+    li.append(s,b);return li}));
+}
+function update(){store();list();next()}
+$('card').onclick=()=>{if(current&&!shown){shown=true;$('card').textContent=current.front+'\n\n'+current.back;$('answers').hidden=false}};
+$('yes').onclick=()=>{current.due=new Date().setHours(0,0,0,0)+STEPS[Math.min(current.step,STEPS.length-1)]*DAY;current.step++;update()};
+$('no').onclick=()=>{current.step=0;current.due=Date.now();update()};
+$('add').onclick=()=>{
+  const front=$('front').value.trim(),back=$('back').value.trim();
+  if(!front||!back)return alert('Заполни оба поля');
+  cards.push({front,back,step:0,due:Date.now()});$('front').value=$('back').value='';update()};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cards)],{type:'application/json'}));a.download='cards.json';a.click()};
+$('load').onchange=async e=>{try{
+  const d=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(d)||!d.every(c=>c.front&&c.back))throw 0;
+  if(confirm('Заменить текущие карточки копией?')){cards=d;update()}
+}catch(x){alert('Это не файл с карточками')}e.target.value=''};
+list();next();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
